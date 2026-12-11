@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>[hidden]{display:none!important}body{margin:0}</style>
+<title>Building Energy Manager</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* layout: header, entry form beside KPIs and charts, readings table below */
+:root{--bg:#eef2f1;--panel:#fff;--fg:#142523;--muted:#536663;--line:#d3ddda;--accent:#0b7a6e;--on:#fff;--bad:#b42318;--good:#1b7a34;--warnbg:#fdf0d5;
+--body:Inter,system-ui,sans-serif;--head:"Space Grotesk",Inter,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1716;--panel:#172220;--fg:#e6efed;--muted:#9bb0ac;--line:#2b3b38;--accent:#2fa898;--on:#06201d;--bad:#ff8a80;--good:#6fd388;--warnbg:#3a2e12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1716;--panel:#172220;--fg:#e6efed;--muted:#9bb0ac;--line:#2b3b38;--accent:#2fa898;--on:#06201d;--bad:#ff8a80;--good:#6fd388;--warnbg:#3a2e12;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--head);margin:0;text-wrap:balance}h1{font-size:26px}h2{font-size:16px;margin-bottom:10px}
+header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:end}
+.note{background:var(--warnbg);padding:10px 14px;border-radius:6px}
+.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+section,details,.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+summary{cursor:pointer;font-weight:600}
+form{display:flex;flex-direction:column;gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:7px 9px;width:100%;min-width:0}
+button{font:600 13px var(--body);border:1px solid var(--accent);background:var(--accent);color:var(--on);border-radius:5px;padding:8px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--accent)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi span{font-size:12px;color:var(--muted);display:block}.kpi b{font:700 22px var(--head);display:block;overflow-wrap:anywhere}
+.bad,.kpi .bad{color:var(--bad)}.good,.kpi .good{color:var(--good)}
+.chart{display:flex;gap:2px;align-items:flex-end;height:200px;position:relative;margin-top:18px}
+.m{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;cursor:pointer;background:none;border:0;padding:0;color:var(--muted);font-weight:400}
+.m i{display:block;width:70%;max-width:34px;background:var(--accent);border-radius:4px 4px 0 0;opacity:.55}.m.on i{opacity:1}
+.m small{font-size:10px;line-height:18px;height:18px;white-space:nowrap}
+.target{position:absolute;left:0;right:0;border-top:2px dashed var(--bad);pointer-events:none}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar div{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.bar i{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--accent)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.scroll{overflow-x:auto;max-height:340px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td:nth-child(4),th:nth-child(4){text-align:right}
+td button{padding:2px 8px;margin-left:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:780px){.grid,.two{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.m small{font-size:8px}}
+nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+nav a{padding:9px 14px;text-decoration:none;color:var(--muted);font-weight:600;border-bottom:3px solid transparent}
+nav a[aria-current]{color:var(--accent);border-color:var(--accent)}
+.view{display:flex;flex-direction:column;gap:16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;align-items:end}
+h3{font:600 13px var(--body);margin:8px 0 0}
+.muted{color:var(--muted);font-size:12px}
+.stars{font:700 22px var(--head)}
+#qTable td,#qTable th{text-align:right}#qTable td:first-child,#qTable th:first-child{text-align:left}
+.wrap td,.wrap th{white-space:normal;vertical-align:top;text-align:left!important}.wrap{min-width:560px}
+td select{width:auto}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1 id="title">Building Energy Manager</h1><div id="status" role="status">Loading your records…</div></div></header>
+<section id="login" hidden style="max-width:340px"><h2>Sign in</h2><form id="loginForm">
+<label>Email<input type="email" id="email" required autocomplete="username"></label>
+<label>Password<input type="password" id="password" required autocomplete="current-password"></label>
+<div><button>Sign in</button></div></form></section>
+<div id="app" class="view" hidden>
+<div class="row"><button type="button" class="alt" id="signOut" hidden>Sign out</button></div>
+<nav><a href="#dashboard">Dashboard</a><a href="#entry">Data entry</a><a href="#iso">ISO 50001 &amp; law</a></nav>
+
+<div class="view" id="v-dashboard">
+<div class="note" id="example" hidden>These are <b>example numbers</b>, not your building. They disappear when you save your first record in <a href="#entry">Data entry</a>.</div>
+<label style="max-width:180px">Month shown<select id="month"></select></label>
+<div class="kpis">
+<div class="kpi"><span>Electricity this month</span><b id="kTotal"></b><span id="kChange"></span></div>
+<div class="kpi"><span>Estimated electricity bill</span><b id="kCost"></b><span id="kRate"></span></div>
+<div class="kpi"><span>Against monthly target</span><b id="kTarget"></b><span id="kTargetNote"></span></div>
+<div class="kpi"><span>Carbon from grid electricity</span><b id="kCo2"></b><span id="kCo2Note"></span></div>
+</div>
+<div class="two">
+<section><h2>2023 benchmark (Gazette 2339/09)</h2><div class="stars" id="sec"></div><div id="rating"></div><p class="muted" id="secNote"></p><p id="applies"></p></section>
+<section><h2>ISO 50001 performance</h2><div class="stars" id="enpi"></div><div id="enpiNote"></div><p id="seu"></p><p id="isoProg"></p><p id="planDue"></p></section>
+</div>
+<section><h2>GP-2 time-of-use bill</h2><div class="two"><div class="bars" id="tou"></div><div><div id="billCalc"></div><p id="touTip"></p></div></div></section>
+<section><h2>Monthly electricity use (kWh)</h2><div class="chart" id="chart"></div><div class="muted">Tap a bar to open that month. A dashed line shows your target.</div></section>
+<div class="two"><section><h2>By system (from your readings)</h2><div class="bars" id="bySys"></div></section><section><h2>By area (from your readings)</h2><div class="bars" id="byArea"></div></section></div>
+<section><h2>Quarterly consumption figures</h2><p id="qDue"></p><div class="scroll" style="max-height:none"><table id="qTable"></table></div>
+<p class="muted">Use these to fill in the official Schedule II form. This is not the official form.</p><button type="button" class="alt" id="qExport" hidden>Download quarter as CSV</button></section>
+</div>
+
+<div class="view" id="v-entry" hidden>
+<div class="two" style="align-items:start">
+<section><h2 id="formTitle">Electricity reading</h2><form id="form">
+<label>Date<input type="date" id="date" required></label>
+<label>Source<select id="source"><option>Grid</option><option>Solar PV used on site</option><option>Diesel generator</option></select></label>
+<label>Area or floor<input id="area" list="areas" required maxlength="60" placeholder="Ground floor"></label><datalist id="areas"></datalist>
+<label>System<select id="system"><option>Air conditioning</option><option>Lighting</option><option>Equipment and plugs</option><option>Lifts and pumps</option><option>Whole building</option><option>Other</option></select></label>
+<label>Energy used (kWh)<input type="number" id="kwh" min="0" step="any" required></label>
+<p class="muted">Count each kWh once. Use either the whole building meter or the sub-meters, not both.</p>
+<div class="row"><button>Save reading</button><button type="button" class="alt" id="cancel" hidden>Cancel</button></div></form></section>
+<section><h2>Monthly electricity bill (GP-2) and fuels</h2><p class="muted">Copy the kWh for all three periods and the maximum demand from your bill. These replace grid readings in that month's total, so nothing is counted twice.</p><form id="fuel">
+<label>Month<input type="month" id="fMonth" required></label><div class="fields" id="fuelFields"></div>
+<div><button>Save month</button></div></form></section>
+</div>
+<section><h2>Saved electricity readings</h2><label style="max-width:180px">Month<select id="listMonth"></select></label><div class="scroll"><table><thead><tr><th>Date</th><th>Area</th><th>System</th><th>kWh</th><th>Source</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section><h2>Facility details</h2><form id="settings"><div id="setFields"></div><div><button>Save facility details</button></div></form></section>
+<section><h2>Import or export readings</h2><form id="import">
+<label>Paste rows: date,area,system,kWh,source (source is optional)<textarea id="csv" rows="4" placeholder="2026-12-01,Ground floor,Lighting,120,Grid"></textarea></label>
+<div class="row"><button id="imp">Import rows</button><button type="button" class="alt" id="export" hidden>Download all readings</button></div></form></section>
+</div>
+
+<div class="view" id="v-iso" hidden>
+<section><h2>ISO 50001:2018 checklist</h2><p class="muted">A short plain-language summary of clauses 4 to 10. Certification needs the full standard and an audit by a certification body.</p><div class="scroll" style="max-height:none"><table class="wrap"><thead><tr><th>Clause</th><th>What to have in place</th><th>Status</th></tr></thead><tbody id="isoRows"></tbody></table></div></section>
+<section><h2>Energy action plan</h2><form id="action"><div class="fields"><label>Action<input id="aText" required maxlength="150"></label><label>Responsible person<input id="aOwner" maxlength="60"></label><label>Due date<input type="date" id="aDue"></label><button>Add action</button></div></form>
+<div class="scroll"><table class="wrap"><thead><tr><th>Action</th><th>Person</th><th>Due</th><th>Status</th></tr></thead><tbody id="actions"></tbody></table></div></section>
+<section><h2>Sri Lanka legal register</h2><div class="scroll" style="max-height:none"><table class="wrap"><thead><tr><th>Law or code</th><th>What it means for a building</th></tr></thead><tbody>
+<tr><td><a href="https://www.energy.gov.lk/images/about-us/inception/2007-act-no-35-sri-lanka-sustainable-energy-authority-e.pdf">Sustainable Energy Authority Act, No. 35 of 2007</a></td><td>Section 36 allows consumption benchmarks. Section 37 allows the Authority to require an accredited energy audit and action plan when use is far above them. Section 38 covers accreditation. Section 62 general penalty: fine up to Rs. 100,000, up to 2 years' imprisonment, or both, plus Rs. 1,000 a day for a continuing offence.</td></tr>
+<tr><td><a href="https://www.energy.gov.lk/images/pdf/2339-09-e.pdf">Specific Energy Consumption Benchmarks Regulations, No. 1 of 2023 (Gazette 2339/09, 4 July 2023)</a></td><td>Listed retail and financial facilities with more than 5,000 m² serviced area (one building or a branch network), open under 16 hours a day. Benchmark 180 kWh/m² a year. Quarterly report within 14 days after each quarter.</td></tr>
+<tr><td><a href="https://www.energy.gov.lk/images/energy-management/energy-manager-gazette-notification.pdf">Energy Managers and Energy Auditors Regulations, 2011 (Gazette 1715/12)</a></td><td>Sets qualifications and duties. An energy manager reports monthly and quarterly to management, annually to the Authority, and prepares an energy management plan every two years.</td></tr>
+<tr><td><a href="https://www.energy.gov.lk/images/resources/downloads/energy-efficiency-building-code.pdf">Energy Efficiency Building Code of Sri Lanka (2021)</a></td><td>Covers commercial, industrial and large housing projects with 1,000 m² floor area or more, 500 kVA demand or more, or large cooling or heating plant. Check with your approving authority how it applies to you.</td></tr>
+<tr><td><a href="https://documents.gov.lk/view/acts/2025/8/14-2025_E.pdf">Sri Lanka Electricity Act, No. 36 of 2024, amended by No. 14 of 2025</a></td><td>Governs the electricity sector (supply, licensing, tariffs). Listed for reference.</td></tr>
+</tbody></table></div><p class="muted">Summary checked on 10 December 2026. It is not legal advice. Read the gazette and confirm with the Sustainable Energy Authority.</p></section>
+</div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const opt=(v,t)=>{const o=el("option",t??v);o.value=v;return o};
+const fmt=n=>n.toLocaleString("en-US",{maximumFractionDigits:n<10?2:0});
+const pad=n=>String(n).padStart(2,"0");
+const now=new Date();const iso=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+const label=m=>new Date(m+"-15").toLocaleDateString("en-GB",{month:"short",year:"numeric"});
+const addM=(m,d)=>{let[y,n]=m.split("-").map(Number);const t=y*12+n-1+d;return Math.floor(t/12)+"-"+pad(t%12+1)};
+
+const FUEL=[["peak","Peak kWh (18:30–22:30)"],["day","Day kWh (05:30–18:30)"],["off","Off-peak kWh (22:30–05:30)"],["billRs","Bill total (Rs.)"],["kva","Maximum demand (kVA)"],["genDiesel","Generator diesel (litres)"],["diesel","Other diesel (litres)"],["furnace","Furnace oil (litres)"],["kerosene","Kerosene (litres)"],["lpg","LP gas (kg)"],["biogas","Biogas (m³)"],["coal","Coal (kg)"],["wood","Fuel wood or biomass (kg)"]];
+const ISIC=["4711","4719","6411","6419","6420","6430","6491","6492","6499"];
+const SET=[
+["Used in calculations",[["name","Building name"],["sqm","Serviced area (m²)","number"],["totalSqm","Total area (m²)","number"],["isic","Business class (ISIC)","select",[["","Choose"],...ISIC.map(c=>[c,c+(c<"5000"?" retail":" financial")]),["other","Other"]]],["hours","Hours open per day","number"],["currency","Currency"],["rate","Average price per kWh (if no GP-2 rates)","number"],["target","Monthly target (kWh)","number"],["factor","Grid emission factor (kg CO₂/kWh)","number"],["baseYear","ISO 50001 baseline year","number"]]],
+["GP-2 prices (copy from your latest bill)",[["rPeak","Peak price per kWh","number"],["rDay","Day price per kWh","number"],["rOff","Off-peak price per kWh","number"],["rDemand","Demand charge per kVA","number"],["fixed","Fixed charge per month","number"],["levy","Taxes and levies (%)","number"]]],
+["Organisation (Schedule I, Part IV)",[["org","Organisation name"],["brn","Business registration no."],["business","Main business"],["address","Address"],["phone","Telephone"],["email","Email"],["web","Website"]]],
+["Electricity account",[["account","Account number"],["tariff","Tariff category"],["utility","Service provider contact"],["contract","Contract demand (kVA)","number"],["genKw","Diesel generator capacity (kW)","number"],["pvKw","Solar PV capacity (kW)","number"]]],
+["Managers",[["fm","Facility manager"],["fmContact","Facility manager contact"],["em","Energy manager"],["emType","Engagement","select",[["",""],["In-house","In-house"],["Outsourced","Outsourced"]]],["emReg","Energy manager registration no."],["emContact","Energy manager contact"],["planDate","Last energy management plan","date"]]],
+["Operation",[["weekHours","Weekday opening and closing times"],["weekendHours","Weekend and holiday times"],["units","Building units, and A/C or non-A/C"]]]];
+const CLAUSES=[["4 Context","Scope and boundaries of the energy system, interested parties and legal requirements"],["5 Leadership","Management commitment, written energy policy, energy team with named roles"],["6.1–6.2 Planning","Risks and opportunities, energy objectives, targets and action plans"],["6.3 Energy review","Energy sources, past and present use, significant energy uses, improvement opportunities"],["6.4–6.5 Indicators","Energy performance indicators (EnPI) and an energy baseline"],["6.6 Data plan","What is metered, how often, and by whom"],["7 Support","Resources, competence, awareness, communication, documents"],["8 Operation","Operating criteria for significant uses, efficient design and purchasing"],["9.1 Monitoring","Review results and investigate large deviations; check legal compliance"],["9.2–9.3 Audit","Internal audit and management review"],["10 Improvement","Correct nonconformities and show continual improvement"]];
+
+let S={readings:{},monthly:{},actions:{},config:{}},sb=null,mem=false,confirmed=false,sel=null,listSel=null,editing=null,armed=null,dirtySet=false,qData=[];
+
+$("fuelFields").append(...FUEL.map(([k,t])=>{const l=el("label",t),i=el("input");i.type="number";i.min=0;i.step="any";i.id="f_"+k;l.append(i);return l}));
+for(const[title,fields]of SET){const g=el("div",null,"fields");for(const[k,t,type,opts]of fields){const l=el("label",t);let i;if(type==="select"){i=el("select");i.append(...opts.map(o=>opt(...o)))}else{i=el("input");i.type=type||"text";if(type==="number"){i.min=0;i.step="any"}else i.maxLength=200}i.id="s_"+k;l.append(i);g.append(l)}$("setFields").append(el("h3",title),g)}
+const setKeys=SET.flatMap(g=>g[1]);
+
+const ex={readings:{},monthly:{},config:{settings:{rPeak:60,rDay:45,rOff:30,rDemand:1500,fixed:5000,tariffNote:1,sqm:6000,isic:"6419",hours:10,currency:"LKR",rate:50,target:68000,factor:0.5,baseYear:now.getFullYear()-1}}};
+for(let i=0;i<18;i++){const m=addM(iso.slice(0,7),-i),f=[1,.95,1.04,1.08,.97,1.02][i%6]*(i>11?1.07:1);
+ [["Ground floor","Air conditioning",24000,"Grid"],["First floor","Air conditioning",19000,"Grid"],["Ground floor","Lighting",8000,"Grid"],["First floor","Equipment and plugs",9500,"Grid"],["Plant room","Lifts and pumps",4000,"Solar PV used on site"]].forEach(([area,system,k,source],j)=>ex.readings[i+"_"+j]={date:m+"-01",area,system,source,kwh:Math.round(k*f)});
+ const g=Object.values(ex.readings).filter(r=>r.date.startsWith(m)&&r.source==="Grid").reduce((t,r)=>t+r.kwh,0),peak=Math.round(g*.14),off=Math.round(g*.18);ex.monthly[m]={peak,off,day:g-peak-off,kva:260};
+}
+
+const isExample=()=>confirmed&&!Object.keys(S.readings).length&&!Object.keys(S.monthly).length;
+const list=o=>Object.entries(o).map(([id,v])=>({...v,id})).filter(r=>typeof r.date==="string"&&typeof r.area==="string"&&Number.isFinite(r.kwh));
+const sum=a=>a.reduce((t,r)=>t+r.kwh,0);
+const src=r=>r.source||"Grid";
+const key=r=>{let h=0;for(const c of r.area.trim().toLowerCase()+"|"+r.system+(src(r)==="Grid"?"":"|"+r.source))h=(Math.imul(h,31)+c.codePointAt(0))>>>0;return r.date+"_"+h.toString(36)};
+
+function bars(id,cur,f,total){const g=new Map;cur.forEach(r=>g.set(r[f],(g.get(r[f])||0)+r.kwh));const a=[...g].sort((x,y)=>y[1]-x[1]);
+ $(id).replaceChildren(...(a.length?a.map(([n,v])=>{const d=el("div",null,"bar"),h=el("div"),i=el("i");h.append(el("span",n),el("span",fmt(v)+" kWh · "+(total?Math.round(v/total*100):0)+"%"));i.style.width=(a[0][1]?v/a[0][1]*100:0)+"%";d.append(h,i);return d}):[el("span","No readings yet")]));return a}
+
+function dashboard(){
+ const e=isExample(),D=e?ex:S,s=D.config.settings||{},all=list(D.readings);
+ $("example").hidden=!e;
+ const billed=m=>{const v=D.monthly[m];return v&&["peak","day","off"].every(k=>Number.isFinite(v[k]))?v:null};
+ const months=[...new Set([...all.map(r=>r.date.slice(0,7)),...Object.keys(D.monthly)])].sort();
+ const used=months.filter(m=>billed(m)||all.some(r=>r.date.startsWith(m)));
+ if(!months.includes(sel))sel=months.at(-1)||iso.slice(0,7);
+ $("month").replaceChildren(...(months.length?months:[sel]).slice().reverse().map(m=>opt(m,label(m))));$("month").value=sel;
+ const of=m=>all.filter(r=>r.date.startsWith(m)),cur=of(sel);
+ const gridOf=m=>{const v=billed(m);return v?v.peak+v.day+v.off:sum(of(m).filter(r=>src(r)==="Grid"))};
+ const totalOf=m=>gridOf(m)+sum(of(m).filter(r=>src(r)!=="Grid"));
+ const total=totalOf(sel),grid=gridOf(sel),prev=totalOf(addM(sel,-1)),has=used.includes(sel);
+ $("kTotal").textContent=has?fmt(total)+" kWh":"–";
+ const ch=$("kChange");ch.className="";ch.textContent="No earlier month to compare";
+ if(prev&&has){const p=(total-prev)/prev*100;ch.textContent=(p>0?"▲ ":"▼ ")+Math.abs(p).toFixed(1)+"% vs "+label(addM(sel,-1));ch.className=p>0?"bad":"good"}
+ const v=billed(sel),money=n=>(s.currency||"")+" "+fmt(n),ratesOk=s.rPeak&&s.rDay&&s.rOff;
+ let est=null,parts="";
+ if(v&&ratesOk){const en=v.peak*s.rPeak+v.day*s.rDay+v.off*s.rOff,dm=(v.kva||0)*(s.rDemand||0),fx=+s.fixed||0,lv=(en+dm+fx)*(s.levy||0)/100;est=en+dm+fx+lv;
+  parts="Energy "+money(en)+" + demand "+money(dm)+" + fixed "+money(fx)+" + taxes "+money(lv)+" = "+money(est);
+  if(!v.kva||!s.rDemand)parts+=". Demand charge is missing.";if(v.billRs)parts+=" Actual bill: "+money(v.billRs)+" (difference "+money(Math.abs(v.billRs-est))+")."}
+ else if(s.rate&&has)est=grid*s.rate;
+ $("kCost").textContent=est!=null?money(est):"–";$("kRate").textContent=v&&ratesOk?"GP-2 time-of-use estimate":s.rate?"grid kWh × average price":"Add GP-2 prices in Data entry";
+ const names=[["Peak","peak"],["Day","day"],["Off-peak","off"]],tt=v?v.peak+v.day+v.off:0;
+ $("tou").replaceChildren(...(v?names.map(([n,k])=>{const d=el("div",null,"bar"),h=el("div"),i=el("i");h.append(el("span",n),el("span",fmt(v[k])+" kWh · "+(tt?Math.round(v[k]/tt*100):0)+"%"));i.style.width=(tt?v[k]/tt*100:0)+"%";d.append(h,i);return d}):[el("span","Enter this month's peak, day and off-peak kWh in Data entry.")]));
+ $("billCalc").textContent=parts||(v?"Add your three GP-2 prices in Data entry to estimate the bill.":"");
+ const tips=[];
+ if(v&&s.rPeak>s.rDay&&v.peak)tips.push("Moving 10% of peak use to day time would save about "+money(v.peak*.1*(s.rPeak-s.rDay))+" this month, before taxes.");
+ if(v&&v.kva){const[yy,m0]=sel.split("-").map(Number),lf=tt/(v.kva*new Date(yy,m0,0).getDate()*24)*100;tips.push("Maximum demand "+fmt(v.kva)+" kVA, load factor about "+fmt(lf)+"% (taking power factor as 1).")}
+ $("touTip").textContent=tips.join(" ");
+ const t=$("kTarget");t.className="";
+ if(s.target&&has){const d=total-s.target;t.textContent=d>0?"⚠ Over":"✓ Within";t.className=d>0?"bad":"good";$("kTargetNote").textContent=fmt(Math.abs(d))+" kWh "+(d>0?"above":"below")+" "+fmt(+s.target)}else{t.textContent="–";$("kTargetNote").textContent="Add a target in Data entry"}
+ $("kCo2").textContent=s.factor&&has?fmt(grid*s.factor/1000)+" t CO₂":"–";$("kCo2Note").textContent=s.factor?"factor "+s.factor+" kg/kWh":"Add the emission factor in Data entry";
+
+ const window12=[...Array(12)].map((_,i)=>addM(sel,-i)),with12=window12.filter(m=>used.includes(m)),energy=with12.reduce((a,m)=>a+totalOf(m),0);
+ const sec=$("sec"),rt=$("rating");sec.className="stars";rt.textContent="";
+ if(s.sqm&&with12.length){const v=energy/with12.length*12/s.sqm;sec.textContent=v.toFixed(1)+" kWh/m²/year";
+  const stars=v<=90?5:v<=120?4:v<=140?3:v<=160?2:v<=180?1:0;rt.textContent=stars?"★".repeat(stars)+"☆".repeat(5-stars)+"  within the 180 benchmark":"⚠ Above the 180 benchmark (non-compliance band)";rt.className=stars?"good":"bad";
+  $("secNote").textContent=(with12.length<12?"Estimate only: based on "+with12.length+" of 12 months. ":"12 months to "+label(sel)+". ")+"Electricity from all sources ÷ serviced area. Fuels burned for other uses are not converted. Check that every month is complete."}
+ else{sec.textContent="–";$("secNote").textContent="Add serviced area and readings in Data entry."}
+ const covered=ISIC.includes(s.isic)&&+s.sqm>5000&&+s.hours>0&&+s.hours<16;
+ $("applies").textContent=!s.isic||!s.sqm||!s.hours?"To check whether the regulation covers you, add business class, serviced area and hours open.":covered?"Your details match the regulation's categories: quarterly reporting appears to apply.":"Your details do not match the listed categories, so the rating is for reference. A branch network's areas are counted together.";
+
+ const base=used.filter(m=>s.baseYear&&m.startsWith(String(s.baseYear))),bm=base.length;
+ const en=$("enpi");en.className="stars";
+ if(bm&&has){const b=base.reduce((a,m)=>a+totalOf(m),0)/bm,p=(total-b)/b*100;en.textContent=(p>0?"▲ ":"▼ ")+Math.abs(p).toFixed(1)+"%";en.classList.add(p>0?"bad":"good");$("enpiNote").textContent=label(sel)+" against the "+s.baseYear+" monthly average of "+fmt(b)+" kWh ("+bm+" months, not weather adjusted)."}
+ else{en.textContent="–";$("enpiNote").textContent="Set a baseline year and enter readings for it to compare."}
+ const done=Object.values((S.config.iso||{})).filter(v=>v==="Done").length;
+ $("isoProg").textContent="Checklist: "+done+" of "+CLAUSES.length+" items done.";
+ const pd=S.config.settings?.planDate,pn=pd?(+pd.slice(0,4)+2)+pd.slice(4):"";
+ $("planDue").textContent=pn?"Next energy management plan due: "+pn+(pn<iso?" (overdue)":""):"Add your last energy management plan date to see when the next is due.";
+
+ const shown=used.slice(-12),vals=shown.map(totalOf),max=Math.max(...vals,+s.target||0,1)*1.05;
+ $("chart").replaceChildren(...shown.map((m,i)=>{const b=el("button",null,"m"+(m===sel?" on":""));b.type="button";b.title=label(m)+": "+fmt(vals[i])+" kWh";b.setAttribute("aria-label",b.title);const bar=el("i");bar.style.height=vals[i]/max*160+"px";b.append(el("small",m===sel?fmt(vals[i]):""),bar,el("small",label(m).replace(/ 20/," ")));b.onclick=()=>{sel=m;render()};return b}));
+ if(s.target&&shown.length){const l=el("div",null,"target");l.style.bottom=18+s.target/max*160+"px";$("chart").append(l)}
+ const read=sum(cur),sys=bars("bySys",cur,"system",read);bars("byArea",cur,"area",read);
+ $("seu").textContent=sys.length?"Largest energy use this month: "+sys[0][0]+" ("+Math.round(sys[0][1]/(read||1)*100)+"% of readings). Review it as a significant energy use.":"";
+
+ const[y,mm]=sel.split("-").map(Number),q=Math.ceil(mm/3),qm=[0,1,2].map(i=>y+"-"+pad((q-1)*3+1+i));
+ const due=q===4?"14 January "+(y+1):"14 "+["April","July","October"][q-1]+" "+y;
+ $("qDue").textContent="Q"+q+" "+y+" · report due by "+due;
+ const row=(name,fn)=>[name,...qm.map(fn)];
+ const bySrc=n=>m=>{const a=of(m).filter(r=>src(r)===n);return a.length?sum(a):""};
+ qData=[["Item",...qm.map(label)],row("Grid electricity (kWh)",m=>billed(m)||of(m).some(r=>src(r)==="Grid")?gridOf(m):""),row("Solar PV (kWh)",bySrc("Solar PV used on site")),row("Diesel generator (kWh)",bySrc("Diesel generator")),...FUEL.map(([k,t])=>row(t,m=>D.monthly[m]?.[k]??""))];
+ $("qTable").replaceChildren(...qData.map((r,i)=>{const tr=el("tr");r.forEach(v=>tr.append(el(i?"td":"th",typeof v==="number"?fmt(v):v===""?"–":v)));return tr}));
+}
+
+function entry(){
+ const all=list(S.readings),months=[...new Set(all.map(r=>r.date.slice(0,7)))].sort().reverse();
+ if(!months.includes(listSel))listSel=months[0]||iso.slice(0,7);
+ $("listMonth").replaceChildren(...(months.length?months:[listSel]).map(m=>opt(m,label(m))));$("listMonth").value=listSel;
+ const rows=all.filter(r=>r.date.startsWith(listSel)).sort((a,b)=>b.date.localeCompare(a.date));
+ $("rows").replaceChildren(...(rows.length?rows.map(r=>{const tr=el("tr");[r.date,r.area,r.system,fmt(r.kwh),src(r)].forEach(v=>tr.append(el("td",v)));const td=el("td"),e=el("button","Edit","alt"),d=el("button",armed===r.id?"Confirm delete":"Delete","alt");
+  e.onclick=()=>{editing=r.id;["date","area","system","kwh"].forEach(k=>$(k).value=r[k]);$("source").value=src(r);$("formTitle").textContent="Edit reading";$("cancel").hidden=false;$("form").scrollIntoView()};
+  d.onclick=async()=>{if(armed!==r.id){armed=r.id;entry();return}armed=null;try{await del("readings",r.id);say("Reading deleted")}catch(x){fail(x)}};td.append(e,d);tr.append(td);return tr}):[(()=>{const tr=el("tr"),td=el("td","No readings saved yet.");td.colSpan=6;tr.append(td);return tr})()]));
+ $("areas").replaceChildren(...[...new Set(all.map(r=>r.area))].map(a=>opt(a)));
+ if(!dirtySet){const s=S.config.settings||{};for(const[k]of setKeys)$("s_"+k).value=s[k]||(k==="currency"?"LKR":"")}
+}
+function isoPage(){
+ const st=S.config.iso||{};
+ $("isoRows").replaceChildren(...CLAUSES.map(([c,t],i)=>{const tr=el("tr"),td=el("td"),s=el("select");s.setAttribute("aria-label","Status of "+c);s.append(...["Not started","In progress","Done"].map(v=>opt(v)));s.value=st["c"+i]||"Not started";
+  s.onchange=async()=>{try{await put("config","iso",{...(S.config.iso||{}),["c"+i]:s.value});say("Checklist saved")}catch(x){fail(x)}};td.append(s);tr.append(el("td",c),el("td",t),td);return tr}));
+ const a=Object.entries(S.actions).sort((x,y)=>String(x[1].due).localeCompare(String(y[1].due)));
+ $("actions").replaceChildren(...a.map(([id,v])=>{const tr=el("tr"),td=el("td"),s=el("select");s.setAttribute("aria-label","Action status");s.append(...["Open","Done","Remove"].map(x=>opt(x)));s.value=v.status||"Open";
+  s.onchange=async()=>{try{if(s.value==="Remove")await del("actions",id);else await put("actions",id,{...v,status:s.value});say("Action plan saved")}catch(x){fail(x)}};td.append(s);
+  tr.append(el("td",v.text),el("td",v.owner||"–"),el("td",v.due?v.due+(v.due<iso&&v.status!=="Done"?" (overdue)":""):"–"),td);return tr}));
+}
+function render(){$("title").textContent=S.config.settings?.name||"Building Energy Manager";dashboard();entry();isoPage()}
+function route(){const v=["entry","iso"].includes(location.hash.slice(1))?location.hash.slice(1):"dashboard";
+ for(const n of["dashboard","entry","iso"])$("v-"+n).hidden=n!==v;
+ document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"))}
+addEventListener("hashchange",route);
+
+const say=t=>$("status").textContent=t;
+const fail=e=>say("Not saved. "+(e?.message||"Please try again."));
+const stash=()=>{try{localStorage.setItem("energy2",JSON.stringify(S))}catch(e){}};
+const COLS={peak:"peak_kwh",day:"day_kwh",off:"offpeak_kwh",billRs:"bill_rs",kva:"max_demand_kva",genDiesel:"gen_diesel_l",diesel:"diesel_l",furnace:"furnace_oil_l",kerosene:"kerosene_l",lpg:"lpg_kg",biogas:"biogas_m3",coal:"coal_kg",wood:"wood_kg"};
+const TABLE={readings:["readings","id"],monthly:["monthly_bills","month"],actions:["actions","id"],config:["config","key"]};
+const check=r=>{if(r.error)throw r.error;return r.data};
+async function fetchAll(table,order){let out=[];for(let from=0;;from+=1000){const d=check(await sb.from(table).select("*").order(order).range(from,from+999));out=out.concat(d);if(d.length<1000)return out}}
+async function load(){const[r,m,a,c]=await Promise.all(Object.values(TABLE).map(t=>fetchAll(...t)));
+ S={readings:Object.fromEntries(r.map(x=>[String(x.id),{date:x.date,area:x.area,system:x.system,source:x.source,kwh:x.kwh}])),
+  monthly:Object.fromEntries(m.map(x=>[x.month,Object.fromEntries(Object.entries(COLS).filter(([,col])=>x[col]!=null).map(([k,col])=>[k,x[col]]))])),
+  actions:Object.fromEntries(a.map(x=>[x.id,{text:x.text,owner:x.owner||"",due:x.due||"",status:x.status}])),
+  config:Object.fromEntries(c.map(x=>[x.key,x.value]))};
+ confirmed=true;render();if(!document.activeElement?.id.startsWith("f_"))fillFuel()}
+async function put(c,id,v){
+ if(mem){S[c]={...S[c],[id]:v};stash();render();return id}
+ let saved=id;
+ if(c==="readings"){const d=check(await sb.from("readings").upsert({date:v.date,area:v.area,system:v.system,source:v.source,kwh:v.kwh},{onConflict:"date,area,system,source"}).select("id"));saved=String(d[0].id)}
+ else if(c==="monthly")check(await sb.from("monthly_bills").upsert({month:id,...Object.fromEntries(Object.entries(COLS).map(([k,col])=>[col,v[k]??null]))}));
+ else if(c==="actions")check(await sb.from("actions").upsert({id,text:v.text,owner:v.owner,due:v.due||null,status:v.status}));
+ else check(await sb.from("config").upsert({key:id,value:v}));
+ await load();return saved}
+async function del(c,id){
+ if(mem){S[c]={...S[c]};delete S[c][id];stash();render();return}
+ check(await sb.from(TABLE[c][0]).delete().eq(TABLE[c][1],id));await load()}
+const reset=()=>{editing=null;$("kwh").value="";$("formTitle").textContent="Electricity reading";$("cancel").hidden=true};
+$("date").value=iso;$("fMonth").value=iso.slice(0,7);$("cancel").onclick=reset;
+$("month").onchange=e=>{sel=e.target.value;render()};
+$("listMonth").onchange=e=>{listSel=e.target.value;entry()};
+$("form").onsubmit=async e=>{e.preventDefault();const r={date:$("date").value,area:$("area").value.trim(),system:$("system").value,source:$("source").value,kwh:Number($("kwh").value)};if(!r.area)return;
+ const old=editing,existed=list(S.readings).some(x=>x.date===r.date&&x.area===r.area&&x.system===r.system&&src(x)===r.source);
+ try{listSel=sel=r.date.slice(0,7);const id=await put("readings",mem?key(r):null,r);if(old&&old!==id)await del("readings",old);say(existed?"Reading updated":"Reading saved");reset();render()}catch(x){fail(x)}};
+function fillFuel(){const v=S.monthly[$("fMonth").value]||{};FUEL.forEach(([k])=>$("f_"+k).value=v[k]??"")}
+$("fMonth").onchange=fillFuel;
+$("fuel").onsubmit=async e=>{e.preventDefault();const v={};FUEL.forEach(([k])=>{if($("f_"+k).value!=="")v[k]=+$("f_"+k).value});
+ const n=["peak","day","off"].filter(k=>k in v).length;if(n&&n<3){say("Not saved. Enter all three of peak, day and off-peak kWh.");return}
+ try{await put("monthly",$("fMonth").value,v);sel=$("fMonth").value;render();say("Saved "+label($("fMonth").value))}catch(x){fail(x)}};
+$("settings").oninput=()=>dirtySet=true;
+$("settings").onsubmit=async e=>{e.preventDefault();const s={...(S.config.settings||{})};for(const[k,,type]of setKeys){const v=$("s_"+k).value.trim();s[k]=type==="number"?+v||0:v}
+ try{await put("config","settings",s);dirtySet=false;say("Facility details saved")}catch(x){fail(x)}};
+$("action").onsubmit=async e=>{e.preventDefault();try{await put("actions","a"+Date.now().toString(36),{text:$("aText").value.trim(),owner:$("aOwner").value.trim(),due:$("aDue").value,status:"Open"});$("action").reset();say("Action added")}catch(x){fail(x)}};
+$("import").onsubmit=async e=>{e.preventDefault();const good=[],bad=[],sources=["Grid","Solar PV used on site","Diesel generator"];
+ $("csv").value.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{const p=l.split(/[,\t]/).map(x=>x.trim()),so=p[4]||"Grid";
+  if((p.length===4||p.length===5)&&/^\d{4}-\d\d-\d\d$/.test(p[0])&&!isNaN(Date.parse(p[0]))&&p[1]&&p[2]&&p[3]!==""&&+p[3]>=0&&sources.includes(so))good.push({date:p[0],area:p[1],system:p[2],kwh:+p[3],source:so});else bad.push(l)});
+ $("imp").disabled=true;let n=0;
+ try{for(const r of good){await put("readings",mem?key(r):null,r);n++}$("csv").value=bad.join("\n");say(n+" rows imported"+(bad.length?". "+bad.length+" left in the box need fixing.":""))}catch(x){say(n+" rows imported, then saving stopped. Try again.")}
+ $("imp").disabled=false};
+
+render();fillFuel();route();
+const q=x=>{x=String(x??"");if(/^[=+\-@]/.test(x))x="'"+x;return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+const save=(name,rows)=>{const a=el("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("export").hidden=$("qExport").hidden=false;
+$("export").onclick=()=>save("energy-readings.csv",[["date","area","system","kwh","source"],...list(S.readings).map(r=>[r.date,r.area,r.system,r.kwh,src(r)])]);
+$("qExport").onclick=()=>save("quarterly-figures.csv",[...(isExample()?[["EXAMPLE DATA ONLY"]]:[]),...qData]);
+
+let who=null;
+async function session(s){
+ const id=s?.user?.id||null;if(id===who&&id)return;who=id;
+ $("login").hidden=!!id;$("app").hidden=!id;$("signOut").hidden=!id;
+ if(!id){S={readings:{},monthly:{},actions:{},config:{}};confirmed=false;dirtySet=false;render();say("Please sign in.");return}
+ say("Loading your records…");
+ try{const m=check(await sb.from("members").select("user_id"));
+  if(!m.length){$("app").hidden=true;$("login").hidden=false;say("This account is not on the members list. Run add-user.sql in Supabase.");who=null;await sb.auth.signOut({scope:"local"});return}
+  await load();say("Connected to your database.")}catch(e){who=null;say("Could not load: "+e.message)}
+}
+if(window.SUPABASE_URL&&window.SUPABASE_KEY&&window.supabase){
+ sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);
+ sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s),0));
+ $("loginForm").onsubmit=async e=>{e.preventDefault();say("Signing in…");const{error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)say("Sign-in failed: "+error.message);else $("password").value=""};
+ $("signOut").onclick=()=>sb.auth.signOut();
+ addEventListener("focus",()=>{if(who)load().catch(e=>say("Could not refresh: "+e.message))});
+}else{
+ mem=true;confirmed=true;$("app").hidden=false;try{S={...S,...JSON.parse(localStorage.getItem("energy2"))}}catch(e){}
+ say("Demo mode: database not connected (see config.js). Data stays in this browser only.");render();fillFuel();
+}
+</script>
+
+</body>
+</html>
