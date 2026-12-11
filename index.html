@@ -64,12 +64,7 @@ a{color:var(--accent)}
 <body>
 <main>
 <header><div><h1 id="title">Building Energy Manager</h1><div id="status" role="status">Loading your records…</div></div></header>
-<section id="login" hidden style="max-width:340px"><h2>Sign in</h2><form id="loginForm">
-<label>Email<input type="email" id="email" required autocomplete="username"></label>
-<label>Password<input type="password" id="password" required autocomplete="current-password"></label>
-<div><button>Sign in</button></div></form></section>
-<div id="app" class="view" hidden>
-<div class="row"><button type="button" class="alt" id="signOut" hidden>Sign out</button></div>
+<div id="app" class="view">
 <nav><a href="#dashboard">Dashboard</a><a href="#entry">Data entry</a><a href="#iso">ISO 50001 &amp; law</a></nav>
 
 <div class="view" id="v-dashboard">
@@ -317,22 +312,11 @@ $("export").hidden=$("qExport").hidden=false;
 $("export").onclick=()=>save("energy-readings.csv",[["date","area","system","kwh","source"],...list(S.readings).map(r=>[r.date,r.area,r.system,r.kwh,src(r)])]);
 $("qExport").onclick=()=>save("quarterly-figures.csv",[...(isExample()?[["EXAMPLE DATA ONLY"]]:[]),...qData]);
 
-let who=null;
-async function session(s){
- const id=s?.user?.id||null;if(id===who&&id)return;who=id;
- $("login").hidden=!!id;$("app").hidden=!id;$("signOut").hidden=!id;
- if(!id){S={readings:{},monthly:{},actions:{},config:{}};confirmed=false;dirtySet=false;render();say("Please sign in.");return}
- say("Loading your records…");
- try{const m=check(await sb.from("members").select("user_id"));
-  if(!m.length){$("app").hidden=true;$("login").hidden=false;say("This account is not on the members list. Run add-user.sql in Supabase.");who=null;await sb.auth.signOut({scope:"local"});return}
-  await load();say("Connected to your database.")}catch(e){who=null;say("Could not load: "+e.message)}
-}
 if(window.SUPABASE_URL&&window.SUPABASE_KEY&&window.supabase){
- sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);
- sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s),0));
- $("loginForm").onsubmit=async e=>{e.preventDefault();say("Signing in…");const{error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)say("Sign-in failed: "+error.message);else $("password").value=""};
- $("signOut").onclick=()=>sb.auth.signOut();
- addEventListener("focus",()=>{if(who)load().catch(e=>say("Could not refresh: "+e.message))});
+ sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+ const refresh=()=>load().then(()=>say("Connected to your database.")).catch(e=>say("Could not load: "+e.message+" (did you run no-login.sql?)"));
+ say("Loading your records…");refresh();
+ addEventListener("focus",refresh);
 }else{
  mem=true;confirmed=true;$("app").hidden=false;try{S={...S,...JSON.parse(localStorage.getItem("energy2"))}}catch(e){}
  say("Demo mode: database not connected (see config.js). Data stays in this browser only.");render();fillFuel();
